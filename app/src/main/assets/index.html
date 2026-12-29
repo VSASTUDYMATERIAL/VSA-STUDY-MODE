@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="hi-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VSA Study Mode</title>
+<style>
+:root{--bg:#eef0fb;--card:#fff;--ink:#1b1d3a;--mute:#5b5f80;--pri:#4338ca;--on:#fff;--sun:#f5b301;--line:#d5d8ee;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#14152b;--card:#1f2140;--ink:#eef0ff;--mute:#a7abd0;--pri:#8b85ff;--on:#14152b;--line:#353862;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#14152b;--card:#1f2140;--ink:#eef0ff;--mute:#a7abd0;--pri:#8b85ff;--on:#14152b;--line:#353862;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:30rem;margin:auto;padding:1rem}
+h1{font-size:1.5rem;margin:.2rem 0 1rem}
+h2{font-size:1.05rem;margin:1.6rem 0 .5rem}
+button,input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:.7rem;padding:.6rem .8rem;min-width:0}
+button{cursor:pointer}
+.on,.go{background:var(--pri);color:var(--on);border-color:var(--pri);font-weight:600}
+.row{display:flex;gap:.5rem;margin:.6rem 0}
+.row>*{flex:1}
+#glass{position:relative;height:13rem;border-radius:7rem 7rem 1.5rem 1.5rem;background:var(--card);border:3px solid var(--pri);overflow:hidden;display:grid;place-content:center;text-align:center}
+#fill{position:absolute;inset:auto 0 0;height:0;background:var(--sun);opacity:.3}
+#time{position:relative;font-size:3.5rem;font-weight:700;font-variant-numeric:tabular-nums}
+#state{position:relative;color:var(--mute)}
+label{display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin:.5rem 0}
+input[type=number]{width:6rem}
+progress{width:100%;accent-color:var(--pri)}
+small{color:var(--mute)}
+li{display:flex;justify-content:space-between}
+ul{list-style:none;padding:0}
+</style>
+</head>
+<body>
+<main>
+<h1>VSA Study Mode</h1>
+<div class="row" id="modes"><button data-m="timer" class="on">Timer</button><button data-m="stop">Stopwatch</button><button data-m="pomo">Pomodoro</button></div>
+<div id="glass"><div id="fill"></div><div id="time">25:00</div><div id="state">Shuru karne ke liye taiyar</div></div>
+<div class="row"><select id="sub" aria-label="Subject"></select><input id="mins" type="number" min="1" max="300" value="25" aria-label="Minutes"></div>
+<div class="row"><button class="go" id="start">Padhai shuru karo</button><button id="end">Session khatam</button></div>
+<label>Strict mode (pause band, app chhodne par ginti) <input type="checkbox" id="strict"></label>
+<label>Focus sound (white noise) <input type="checkbox" id="noise"></label>
+
+<h2>Aaj ka goal</h2>
+<progress id="bar" max="100" value="0"></progress>
+<div id="sum"></div>
+<label>Goal (minute) <input type="number" id="goal" min="10" value="120"></label>
+
+<h2>Subject-wise padhai</h2>
+<ul id="list"></ul>
+<div class="row"><input id="new" placeholder="Naya subject" maxlength="30"><button id="add">Subject jodo</button></div>
+<small>Data isi phone ke browser mein save hota hai. Ye app doosre apps block nahi kar sakta, isliye padhte waqt phone ka Focus mode / Digital Wellbeing on rakhein.</small>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let d={subs:['Maths','Science','English'],log:{},days:{},goal:120};
+try{d=Object.assign(d,JSON.parse(localStorage.vsa||'{}'))}catch(e){}
+const save=()=>{try{localStorage.vsa=JSON.stringify(d)}catch(e){}};
+const day=(t=new Date())=>t.getFullYear()+'-'+(t.getMonth()+1)+'-'+t.getDate();
+let mode='timer',run=false,active=false,brk=false,done=0,last=0,exits=0,lock=null,ac,src;
+const target=()=> (mode==='pomo'?(brk?5:25):Math.max(1,+$('mins').value||25))*60;
+const fmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0');
+function draw(){
+  const t=target();
+  $('time').textContent=fmt(mode==='stop'?done:Math.ceil(Math.max(0,t-done)));
+  $('fill').style.height=(mode==='stop'?(done%3600)/36:Math.min(100,done/t*100))+'%';
+  const today=d.days[day()]||0;
+  let streak=0,x=new Date();
+  if(!today)x.setDate(x.getDate()-1);
+  while(d.days[day(x)]){streak++;x.setDate(x.getDate()-1)}
+  $('bar').value=today/60/d.goal*100;
+  $('sum').textContent=Math.floor(today/60)+' / '+d.goal+' minute. Streak: '+streak+' din \uD83D\uDD25';
+}
+function subjects(){
+  const cur=$('sub').value;
+  $('sub').replaceChildren(...d.subs.map(s=>new Option(s,s)));
+  if(cur)$('sub').value=cur;
+  $('list').replaceChildren(...d.subs.map(s=>{const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('b');a.textContent=s;b.textContent=Math.floor((d.log[s]||0)/60)+' min';li.append(a,b);return li}));
+}
+function sound(){
+  if(src){src.stop();src=null}
+  if(!run||brk||!$('noise').checked)return;
+  ac=ac||new AudioContext();ac.resume();
+  const buf=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),a=buf.getChannelData(0);
+  let p=0;for(let i=0;i<a.length;i++){p=(p+.02*(Math.random()*2-1))/1.02;a[i]=p*2}
+  src=ac.createBufferSource();src.buffer=buf;src.loop=true;src.connect(ac.destination);src.start();
+}
+function ui(msg){
+  $('start').textContent=run?'Pause':active?'Jaari rakho':'Padhai shuru karo';
+  $('start').disabled=run&&$('strict').checked&&!brk;
+  $('state').textContent=msg;
+  ['mins','sub','strict'].forEach(i=>$(i).disabled=active);
+  $('mins').disabled=active||mode!=='timer';
+  sound();draw();subjects();
+}
+function tick(){
+  if(!run)return;
+  const now=Date.now();let s=(now-last)/1000;last=now;
+  if(mode!=='stop')s=Math.min(s,target()-done);
+  done+=s;
+  if(!brk){d.days[day()]=(d.days[day()]||0)+s;const k=$('sub').value;d.log[k]=(d.log[k]||0)+s;save()}
+  if(mode!=='stop'&&done>=target()){
+    navigator.vibrate&&navigator.vibrate(400);
+    if(mode==='pomo'){brk=!brk;done=0;ui(brk?'5 minute break lo':'Break khatam, padhai chalu')}
+    else reset('Shabaash! Session poora hua');
+  }else draw();
+}
+function reset(msg){
+  run=active=brk=false;done=0;lock&&lock.release().catch(()=>{});lock=null;
+  ui(msg+(exits?'. App '+exits+' baar chhoda':''));
+}
+$('start').onclick=()=>{
+  if(run){tick();run=false;ui('Paused');return}
+  if(!active){exits=0;done=0}
+  run=active=true;last=Date.now();
+  navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>lock=l).catch(()=>{});
+  ui(brk?'Break':'Focus chal raha hai');
+};
+$('end').onclick=()=>{if(active){tick();if(active)reset('Session save ho gaya')}};
+$('modes').onclick=e=>{const m=e.target.dataset.m;if(!m)return;if(active){$('state').textContent='Pehle session khatam karein';return}mode=m;[...$('modes').children].forEach(b=>b.className=b.dataset.m===m?'on':'');ui('Shuru karne ke liye taiyar')};
+document.addEventListener('visibilitychange',()=>{if(!run||brk)return;if(document.hidden){if($('strict').checked)exits++}else{tick();if(run&&exits)$('state').textContent='Wapas padho! App '+exits+' baar chhoda'}});
+$('noise').onchange=sound;
+$('mins').oninput=draw;
+$('goal').value=d.goal;
+$('goal').onchange=()=>{d.goal=Math.max(10,+$('goal').value||120);save();draw()};
+$('add').onclick=()=>{const v=$('new').value.trim();if(v&&!d.subs.includes(v)){d.subs.push(v);save();subjects();if(!active)$('sub').value=v}$('new').value=''};
+setInterval(tick,500);
+ui('Shuru karne ke liye taiyar');
+</script>
+</body>
+</html>
