@@ -5,9 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>VSA Study Mode</title>
 <style>
-:root{--bg:#eef0fb;--card:#fff;--ink:#1b1d3a;--mute:#5b5f80;--pri:#4338ca;--on:#fff;--sun:#f5b301;--line:#d5d8ee;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#14152b;--card:#1f2140;--ink:#eef0ff;--mute:#a7abd0;--pri:#8b85ff;--on:#14152b;--line:#353862;color-scheme:dark}}
-:root[data-theme=dark]{--bg:#14152b;--card:#1f2140;--ink:#eef0ff;--mute:#a7abd0;--pri:#8b85ff;--on:#14152b;--line:#353862;color-scheme:dark}
+:root{--bg:#14152b;--card:#1f2140;--ink:#eef0ff;--mute:#a7abd0;--pri:#8b85ff;--on:#14152b;--sun:#f5b301;--line:#353862;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
 main{max-width:30rem;margin:auto;padding:1rem}
@@ -15,9 +13,18 @@ h1{font-size:1.5rem;margin:.2rem 0 1rem}
 h2{font-size:1.05rem;margin:1.6rem 0 .5rem}
 button,input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:.7rem;padding:.6rem .8rem;min-width:0}
 button{cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
 .on,.go{background:var(--pri);color:var(--on);border-color:var(--pri);font-weight:600}
 .row{display:flex;gap:.5rem;margin:.6rem 0}
 .row>*{flex:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:1rem;padding:1rem;margin:1rem 0}
+.app-list{max-height:14rem;overflow:auto}
+.app-option{justify-content:flex-start}
+.app-option input{width:auto}
+.notice{color:var(--mute);font-size:.9rem}
+#permissionIntro{position:fixed;inset:0;z-index:5;background:#0d0e20eF;display:grid;place-items:center;padding:1.25rem}
+#permissionIntro[hidden]{display:none}
+#permissionIntro .card{max-width:28rem;margin:0}
 #glass{position:relative;height:13rem;border-radius:7rem 7rem 1.5rem 1.5rem;background:var(--card);border:3px solid var(--pri);overflow:hidden;display:grid;place-content:center;text-align:center}
 #fill{position:absolute;inset:auto 0 0;height:0;background:var(--sun);opacity:.3}
 #time{position:relative;font-size:3.5rem;font-weight:700;font-variant-numeric:tabular-nums}
@@ -31,13 +38,30 @@ ul{list-style:none;padding:0}
 </style>
 </head>
 <body>
+<div id="permissionIntro" role="dialog" aria-modal="true" aria-labelledby="permissionTitle">
+  <section class="card">
+    <h2 id="permissionTitle">App block karne ke liye access kyun?</h2>
+    <p>Android ka Accessibility access VSA ko sirf yeh pehchanne deta hai ki focus session ke dauran kaunsa app khula hai. Shorts/Reels rokne ke liye YouTube/Instagram ke screen layout IDs check hote hain; screen ka text nahi padha jata.</p>
+    <p>Accessibility se mili screen jaankari save ya kahin bheji nahi jati. Study logs phone par save hote hain. App ko internet permission nahi hai; aap Android Settings se access kabhi bhi band kar sakte hain. Access optional hai; timer bina iske bhi chalega.</p>
+    <div class="row"><button id="permissionDismiss">Samajh gaya</button><button class="go" id="permissionSettings">Android Settings</button></div>
+  </section>
+</div>
 <main>
 <h1>VSA Study Mode</h1>
+<section class="card">
+  <h2>App blocking setup</h2>
+  <p class="notice">Selected apps sirf focus session ke dauran block honge. Android Accessibility access on karna zaroori hai; upar explanation padhein. Data isi phone par rahega.</p>
+  <p id="accessStatus" class="notice">Accessibility access check ho raha hai…</p>
+  <button id="permissionOpen">Android Settings kholen</button>
+  <div class="app-list" id="appList"></div>
+  <label class="app-option">YouTube Shorts block <input type="checkbox" id="blockShorts" checked></label>
+  <label class="app-option">Instagram Reels block <input type="checkbox" id="blockReels" checked></label>
+</section>
 <div class="row" id="modes"><button data-m="timer" class="on">Timer</button><button data-m="stop">Stopwatch</button><button data-m="pomo">Pomodoro</button></div>
 <div id="glass"><div id="fill"></div><div id="time">25:00</div><div id="state">Shuru karne ke liye taiyar</div></div>
 <div class="row"><select id="sub" aria-label="Subject"></select><input id="mins" type="number" min="1" max="300" value="25" aria-label="Minutes"></div>
 <div class="row"><button class="go" id="start">Padhai shuru karo</button><button id="end">Session khatam</button></div>
-<label>Strict mode (pause band, app chhodne par ginti) <input type="checkbox" id="strict"></label>
+<label>Strict mode (time poora hone se pehle end nahi hoga) <input type="checkbox" id="strict"></label>
 <label>Focus sound (white noise) <input type="checkbox" id="noise"></label>
 
 <h2>Aaj ka goal</h2>
@@ -48,11 +72,11 @@ ul{list-style:none;padding:0}
 <h2>Subject-wise padhai</h2>
 <ul id="list"></ul>
 <div class="row"><input id="new" placeholder="Naya subject" maxlength="30"><button id="add">Subject jodo</button></div>
-<small>Data isi phone ke browser mein save hota hai. Ye app doosre apps block nahi kar sakta, isliye padhte waqt phone ka Focus mode / Digital Wellbeing on rakhein.</small>
+<small>Study data isi phone par save hota hai. App blocking ke liye Accessibility access on karein; Shorts/Reels detection third-party app updates ke baad badal sakti hai.</small>
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let d={subs:['Maths','Science','English'],log:{},days:{},goal:120};
+let d={subs:['Maths','Science','English'],log:{},days:{},goal:120,blockedApps:[]};
 try{d=Object.assign(d,JSON.parse(localStorage.vsa||'{}'))}catch(e){}
 const save=()=>{try{localStorage.vsa=JSON.stringify(d)}catch(e){}};
 const day=(t=new Date())=>t.getFullYear()+'-'+(t.getMonth()+1)+'-'+t.getDate();
@@ -86,10 +110,13 @@ function sound(){
 }
 function ui(msg){
   $('start').textContent=run?'Pause':active?'Jaari rakho':'Padhai shuru karo';
-  $('start').disabled=run&&$('strict').checked&&!brk;
+  $('start').disabled=run&&$('strict').checked;
+  $('end').disabled=active&&$('strict').checked&&(mode==='stop'||done<target());
   $('state').textContent=msg;
   ['mins','sub','strict'].forEach(i=>$(i).disabled=active);
   $('mins').disabled=active||mode!=='timer';
+  $('strict').disabled=active||mode==='stop';
+  if(window.VsaNative)window.VsaNative.setSessionActive(run,run&&$('strict').checked);
   sound();draw();subjects();
 }
 function tick(){
@@ -100,7 +127,8 @@ function tick(){
   if(!brk){d.days[day()]=(d.days[day()]||0)+s;const k=$('sub').value;d.log[k]=(d.log[k]||0)+s;save()}
   if(mode!=='stop'&&done>=target()){
     navigator.vibrate&&navigator.vibrate(400);
-    if(mode==='pomo'){brk=!brk;done=0;ui(brk?'5 minute break lo':'Break khatam, padhai chalu')}
+    if(mode==='pomo'&&brk&&$('strict').checked)reset('Strict Pomodoro cycle poora hua');
+    else if(mode==='pomo'){brk=!brk;done=0;ui(brk?'5 minute break lo':'Break khatam, naya cycle shuru')}
     else reset('Shabaash! Session poora hua');
   }else draw();
 }
@@ -116,13 +144,48 @@ $('start').onclick=()=>{
   ui(brk?'Break':'Focus chal raha hai');
 };
 $('end').onclick=()=>{if(active){tick();if(active)reset('Session save ho gaya')}};
-$('modes').onclick=e=>{const m=e.target.dataset.m;if(!m)return;if(active){$('state').textContent='Pehle session khatam karein';return}mode=m;[...$('modes').children].forEach(b=>b.className=b.dataset.m===m?'on':'');ui('Shuru karne ke liye taiyar')};
+$('modes').onclick=e=>{const m=e.target.dataset.m;if(!m)return;if(active){$('state').textContent='Pehle session khatam karein';return}mode=m;if(mode==='stop')$('strict').checked=false;[...$('modes').children].forEach(b=>b.className=b.dataset.m===m?'on':'');ui('Shuru karne ke liye taiyar')};
 document.addEventListener('visibilitychange',()=>{if(!run||brk)return;if(document.hidden){if($('strict').checked)exits++}else{tick();if(run&&exits)$('state').textContent='Wapas padho! App '+exits+' baar chhoda'}});
 $('noise').onchange=sound;
 $('mins').oninput=draw;
+$('strict').onchange=()=>ui('Strict mode '+($('strict').checked?'on':'off'));
 $('goal').value=d.goal;
 $('goal').onchange=()=>{d.goal=Math.max(10,+$('goal').value||120);save();draw()};
 $('add').onclick=()=>{const v=$('new').value.trim();if(v&&!d.subs.includes(v)){d.subs.push(v);save();subjects();if(!active)$('sub').value=v}$('new').value=''};
+function refreshPermission(){
+  if(!window.VsaNative)return;
+  const enabled=window.VsaNative.isAccessibilityEnabled();
+  $('accessStatus').textContent=enabled?'Accessibility access on hai. App blocking ready.':'Accessibility access off hai. Timer use kar sakte hain; app blocking ke liye Settings mein on karein.';
+  if(enabled)$('permissionIntro').hidden=true;
+}
+window.nativePermissionChanged=refreshPermission;
+function storeBlockedApps(){
+  if(window.VsaNative)window.VsaNative.saveBlockedApps(JSON.stringify(d.blockedApps||[]));
+  save();
+}
+function renderApps(){
+  if(!window.VsaNative){$('appList').innerHTML='<small>App blocking sirf Android app mein available hai.</small>';return}
+  let apps=[];
+  try{apps=JSON.parse(window.VsaNative.getLaunchableApps())}catch(e){$('appList').textContent='Apps load nahi ho paye.';return}
+  const chosen=new Set(d.blockedApps||[]);
+  $('appList').replaceChildren(...apps.map(app=>{
+    const label=document.createElement('label');label.className='app-option';
+    const name=document.createElement('span');name.textContent=app.name;
+    const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=chosen.has(app.packageName);
+    checkbox.onchange=()=>{const updated=new Set(d.blockedApps||[]);checkbox.checked?updated.add(app.packageName):updated.delete(app.packageName);d.blockedApps=[...updated];storeBlockedApps()};
+    label.append(name,checkbox);return label;
+  }));
+}
+function saveShortcuts(){
+  if(window.VsaNative)window.VsaNative.saveShortcutsBlocking($('blockShorts').checked,$('blockReels').checked);
+}
+$('blockShorts').onchange=saveShortcuts;
+$('blockReels').onchange=saveShortcuts;
+$('permissionOpen').onclick=()=>window.VsaNative&&window.VsaNative.openAccessibilitySettings();
+$('permissionSettings').onclick=()=>{if(window.VsaNative)window.VsaNative.openAccessibilitySettings();$('permissionIntro').hidden=true};
+$('permissionDismiss').onclick=()=>$('permissionIntro').hidden=true;
+renderApps();refreshPermission();saveShortcuts();
+if(window.VsaNative&&!window.VsaNative.isAccessibilityEnabled())$('permissionIntro').hidden=false;
 setInterval(tick,500);
 ui('Shuru karne ke liye taiyar');
 </script>
